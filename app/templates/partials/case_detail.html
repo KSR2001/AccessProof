@@ -1,0 +1,106 @@
+<section id="case-detail-panel" class="card case-detail-card" aria-label="Per-case sanitized evidence">
+  {% if detail_state == "error" %}
+    <div class="banner banner-error" role="alert">
+      <div class="banner-title">Unable to Load Case Evidence</div>
+      <p>{{ error_message }}</p>
+    </div>
+
+  {% elif detail_state == "not_found" %}
+    <div class="banner banner-warn" role="alert">
+      <div class="banner-title">Case Evidence Not Found</div>
+      <p>The requested audit run, identity or operation identifier is invalid.</p>
+    </div>
+
+  {% elif cell is none %}
+    <div class="card-header">
+      <h3>Per-Case Sanitized Evidence Inspector</h3>
+      <span class="muted">No cell selected</span>
+    </div>
+    <p class="muted">
+      Select any cell in the 48-cell matrix above to inspect its expected policy decision,
+      observed API outcome, HTTP status, allowlisted evidence code and timing. Tokens, cookies,
+      headers and response bodies are never stored.
+    </p>
+
+  {% else %}
+    <div class="card-header">
+      <h3>
+        Evidence: <code>{{ cell.identity }}</code> → <code>{{ cell.operation_id }}</code>
+      </h3>
+      <span class="pill {{ cell.css_class }}">{{ cell.short_label }}</span>
+    </div>
+
+    <p class="evidence-explanation">{{ cell.explanation }}</p>
+
+    <div class="detail-grid">
+      <div class="detail-item">
+        <div class="meta-label">Requester</div>
+        <div>
+          <code>{{ cell.identity }}</code>
+          {% if cell.is_anonymous %}
+            <span class="muted">(Anonymous — no provider ID)</span>
+          {% elif cell.provider_identity_id %}
+            <div class="muted detail-sub">ID: <code>{{ cell.provider_identity_id }}</code></div>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Protected Operation</div>
+        <div><code>{{ cell.http_method }} {{ cell.resource_path }}</code></div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Expected vs. Observed</div>
+        <div>
+          {% if cell.recorded %}
+            Expected <code>{{ cell.expected }}</code> · Observed <code>{{ cell.observed }}</code>
+          {% else %}
+            <span class="muted">Not recorded (incomplete run)</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Comparison Verdict</div>
+        <div><code>{{ cell.verdict or "missing" }}</code></div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Allowlisted Evidence Code</div>
+        <div><code>{{ cell.evidence or "unrecorded" }}</code></div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">HTTP Status &amp; Attempt</div>
+        <div>
+          Status: <code>{{ cell.http_status if cell.http_status is not none else "None" }}</code> ·
+          Attempted: <code>{% if cell.attempted %}yes{% else %}no{% endif %}</code>
+        </div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Measured At (UTC)</div>
+        <div>
+          {% if cell.measured_at %}
+            {{ cell.measured_at.strftime("%Y-%m-%d %H:%M:%S.%f UTC") }}
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="detail-item">
+        <div class="meta-label">Duration &amp; Policy</div>
+        <div>
+          {% if cell.duration_ms is not none %}
+            <code>{{ "%.2f" | format(cell.duration_ms) }} ms</code> ·
+          {% endif %}
+          {% if selected_run %}
+            <code>{{ selected_run.policy_version }}</code>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</section>

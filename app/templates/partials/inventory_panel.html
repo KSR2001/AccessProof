@@ -1,0 +1,447 @@
+<div id="inventory-panel" class="summary-panel">
+  {% if view.state == "error" %}
+    <section class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Identity Database Unavailable</div>
+      <p>{{ view.error_message }}</p>
+      <p class="muted">
+        Verify the local SQLite database configured by <code>ACCESSPROOF_DATABASE_PATH</code>.
+        Raw database errors are withheld for safety.
+      </p>
+    </section>
+
+  {% elif view.state == "empty" %}
+    <section class="card empty-state" aria-label="Empty inventory state">
+      <div class="pill pill-neutral">Explicit Empty State</div>
+      <h3>No identity snapshots persisted yet</h3>
+      <p>
+        AccessProof displays only normalized snapshots collected from your local Keycloak realm.
+        Collect and persist an inventory snapshot, then refresh this view.
+      </p>
+      <div class="command-box">
+        <div class="command-label">Local laboratory commands</div>
+        <pre><code>make keycloak-up
+make up
+make inventory</code></pre>
+      </div>
+      <div class="planned-actions">
+        <a href="/dashboard" class="btn-primary">← Back to Security Overview</a>
+      </div>
+    </section>
+
+  {% elif view.state == "incomplete_only" %}
+    <section class="banner banner-warn" role="status">
+      <div class="banner-title">Only Incomplete Identity Snapshots Recorded</div>
+      <p>
+        {{ view.incomplete_snapshot_count }} incomplete snapshot(s) exist
+        {% if view.latest_incomplete_error %}(latest error: <code>{{ view.latest_incomplete_error }}</code>){% endif %},
+        and zero complete snapshots are available yet.
+      </p>
+      <p class="muted">
+        Incomplete snapshots are never displayed as empty user or role lists because a failed
+        provider collection does not mean permissions were removed.
+      </p>
+    </section>
+
+  {% elif view.state == "not_found" %}
+    <section class="banner banner-warn" role="alert">
+      <div class="banner-title">Requested Complete Snapshot Not Found</div>
+      <p>
+        The selected snapshot identifier does not match a complete persisted snapshot.
+      </p>
+      <div class="planned-actions">
+        <a href="/dashboard/inventory" class="btn-primary">Load Latest Complete Snapshot</a>
+      </div>
+    </section>
+
+  {% else %}
+    {% set snap = view.selected_snapshot %}
+    {% set c = view.counts %}
+
+    <section class="banner banner-neutral" aria-label="Selected snapshot metadata">
+      <div class="banner-header">
+        <div>
+          <div class="banner-title">
+            Realm <code>{{ snap.realm }}</code> ({{ snap.provider }})
+          </div>
+          <div class="banner-meta">
+            Snapshot <code>{{ snap.snapshot_id }}</code> ·
+            Captured {{ snap.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}
+            {% if view.incomplete_snapshot_count > 0 %}
+              · {{ view.incomplete_snapshot_count }} incomplete snapshot(s) excluded from view
+            {% endif %}
+          </div>
+        </div>
+        <span class="pill pill-pass">complete</span>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Inventory counts">
+      <article class="kpi-card">
+        <div class="kpi-label">Identities</div>
+        <div class="kpi-value">{{ c.identities }}</div>
+        <div class="kpi-note">{{ c.enabled_identities }} enabled</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Realm Roles</div>
+        <div class="kpi-value">{{ c.roles }}</div>
+        <div class="kpi-note">{{ c.business_roles }} business · {{ c.builtin_roles }} built-in</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Groups</div>
+        <div class="kpi-value">{{ c.groups }}</div>
+        <div class="kpi-note">{{ c.memberships }} direct membership(s)</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Assignment Paths</div>
+        <div class="kpi-value">{{ c.assignments }}</div>
+        <div class="kpi-note">
+          {{ c.direct_assignments }} direct · {{ c.group_assignments }} group · {{ c.composite_assignments }} composite
+        </div>
+      </article>
+    </section>
+
+    <section class="card filter-card" aria-label="Inventory navigation and filters">
+      <div class="tab-bar" role="tablist" aria-label="Inventory views">
+        <a
+          href="/dashboard/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=identities&source={{ view.source_filter }}&q={{ view.query | urlencode }}"
+          hx-get="/dashboard/partials/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=identities&source={{ view.source_filter }}&q={{ view.query | urlencode }}"
+          hx-target="#inventory-panel"
+          hx-swap="outerHTML"
+          class="tab-link {% if view.tab == 'identities' %}is-active{% endif %}"
+          role="tab"
+          aria-selected="{% if view.tab == 'identities' %}true{% else %}false{% endif %}"
+        >
+          Identities ({{ view.identities | length }})
+        </a>
+        <a
+          href="/dashboard/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=roles&q={{ view.query | urlencode }}"
+          hx-get="/dashboard/partials/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=roles&q={{ view.query | urlencode }}"
+          hx-target="#inventory-panel"
+          hx-swap="outerHTML"
+          class="tab-link {% if view.tab == 'roles' %}is-active{% endif %}"
+          role="tab"
+          aria-selected="{% if view.tab == 'roles' %}true{% else %}false{% endif %}"
+        >
+          Roles ({{ view.roles | length }})
+        </a>
+        <a
+          href="/dashboard/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=groups&q={{ view.query | urlencode }}"
+          hx-get="/dashboard/partials/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab=groups&q={{ view.query | urlencode }}"
+          hx-target="#inventory-panel"
+          hx-swap="outerHTML"
+          class="tab-link {% if view.tab == 'groups' %}is-active{% endif %}"
+          role="tab"
+          aria-selected="{% if view.tab == 'groups' %}true{% else %}false{% endif %}"
+        >
+          Groups ({{ view.groups | length }})
+        </a>
+      </div>
+
+      <form
+        id="inventory-filters"
+        method="get"
+        action="/dashboard/inventory"
+        class="filter-form"
+        hx-get="/dashboard/partials/inventory"
+        hx-target="#inventory-panel"
+        hx-swap="outerHTML"
+        hx-trigger="change from:select, submit"
+      >
+        <input type="hidden" name="tab" value="{{ view.tab }}">
+
+        <label class="filter-field filter-search">
+          <span class="filter-label">Search</span>
+          <input
+            type="search"
+            name="q"
+            value="{{ view.query }}"
+            maxlength="64"
+            placeholder="Filter by username, role, group or path…"
+            hx-get="/dashboard/partials/inventory"
+            hx-trigger="keyup changed delay:250ms, search"
+            hx-target="#inventory-panel"
+            hx-swap="outerHTML"
+            hx-include="#inventory-filters"
+          >
+        </label>
+
+        {% if view.tab == "identities" %}
+          <label class="filter-field">
+            <span class="filter-label">Provenance</span>
+            <select name="source">
+              <option value="all" {% if view.source_filter == 'all' %}selected{% endif %}>All sources</option>
+              <option value="direct" {% if view.source_filter == 'direct' %}selected{% endif %}>Direct only</option>
+              <option value="group" {% if view.source_filter == 'group' %}selected{% endif %}>Group-derived</option>
+              <option value="composite" {% if view.source_filter == 'composite' %}selected{% endif %}>Composite inherited</option>
+            </select>
+          </label>
+        {% else %}
+          <input type="hidden" name="source" value="{{ view.source_filter }}">
+        {% endif %}
+
+        {% if view.available_snapshots | length > 1 %}
+          <label class="filter-field">
+            <span class="filter-label">Snapshot</span>
+            <select name="snapshot_id">
+              {% for option in view.available_snapshots %}
+                <option value="{{ option.snapshot_id }}" {% if option.snapshot_id == snap.snapshot_id %}selected{% endif %}>
+                  {{ option.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }} ({{ option.snapshot_id[:8] }})
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+        {% else %}
+          <input type="hidden" name="snapshot_id" value="{{ snap.snapshot_id }}">
+        {% endif %}
+
+        <div class="filter-actions">
+          <button type="submit" class="btn-secondary">Apply</button>
+          {% if view.query or view.source_filter != 'all' %}
+            <a
+              href="/dashboard/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab={{ view.tab }}"
+              hx-get="/dashboard/partials/inventory?snapshot_id={{ snap.snapshot_id | urlencode }}&tab={{ view.tab }}"
+              hx-target="#inventory-panel"
+              hx-swap="outerHTML"
+              class="text-link"
+            >
+              Clear
+            </a>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+
+    {% if view.tab == "identities" %}
+      {% if view.identities %}
+        <div class="identity-stack">
+          {% for user in view.identities %}
+            <article class="card identity-card" aria-label="Identity {{ user.username }}">
+              <div class="identity-header">
+                <div>
+                  <h3 class="identity-name">{{ user.username }}</h3>
+                  <div class="muted identity-id">Provider ID: <code>{{ user.id }}</code></div>
+                </div>
+                <div class="identity-badges">
+                  <span class="pill {% if user.enabled %}pill-pass{% else %}pill-warn{% endif %}">
+                    {% if user.enabled %}Enabled{% else %}Disabled{% endif %}
+                  </span>
+                  <span class="pill pill-neutral">
+                    {{ user.effective_role_names | length }} effective role(s)
+                  </span>
+                </div>
+              </div>
+
+              <div class="identity-meta-grid">
+                <div>
+                  <div class="meta-label">Department Groups</div>
+                  <div class="chip-row">
+                    {% if user.group_names %}
+                      {% for gname in user.group_names %}
+                        <span class="chip">{{ gname }}</span>
+                      {% endfor %}
+                    {% else %}
+                      <span class="muted">None</span>
+                    {% endif %}
+                  </div>
+                </div>
+                <div>
+                  <div class="meta-label">Direct Realm Roles</div>
+                  <div class="chip-row">
+                    {% if user.direct_role_names %}
+                      {% for rname in user.direct_role_names %}
+                        <span class="chip chip-direct">{{ rname }}</span>
+                      {% endfor %}
+                    {% else %}
+                      <span class="muted">None (inherited only)</span>
+                    {% endif %}
+                  </div>
+                </div>
+                <div>
+                  <div class="meta-label">Provenance Summary</div>
+                  <div class="muted">
+                    {{ user.direct_count }} direct · {{ user.group_count }} group · {{ user.composite_count }} composite path(s)
+                  </div>
+                </div>
+              </div>
+
+              {% if user.assignments %}
+                <div class="table-scroll">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Effective Role</th>
+                        <th>Source</th>
+                        <th>Origin Group</th>
+                        <th>Inheritance Path</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for grant in user.assignments %}
+                        <tr>
+                          <td><code>{{ grant.role_name }}</code></td>
+                          <td>
+                            <span class="pill {% if grant.source == 'direct' %}pill-pass{% elif grant.source == 'group' %}pill-info{% else %}pill-warn{% endif %}">
+                              {{ grant.source_label }}
+                            </span>
+                          </td>
+                          <td>
+                            {% if grant.source_group_name %}
+                              {{ grant.source_group_name }}
+                              {% if grant.membership_group_name and grant.membership_group_name != grant.source_group_name %}
+                                <span class="muted">(via {{ grant.membership_group_name }})</span>
+                              {% endif %}
+                            {% else %}
+                              <span class="muted">—</span>
+                            {% endif %}
+                          </td>
+                          <td>
+                            <code class="path-chain">{{ grant.role_path_names | join(" -> ") }}</code>
+                          </td>
+                        </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              {% else %}
+                <p class="muted">No role assignments recorded for this identity.</p>
+              {% endif %}
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <section class="card">
+          <p class="muted">No identities match the current search or provenance filter.</p>
+        </section>
+      {% endif %}
+
+    {% elif view.tab == "roles" %}
+      <section class="card" aria-label="Realm role catalog">
+        <div class="card-header">
+          <h3>Realm Roles &amp; Composite Inheritance</h3>
+          <span class="muted">{{ view.roles | length }} shown</span>
+        </div>
+        {% if view.roles %}
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>Category</th>
+                  <th>Includes (Composite)</th>
+                  <th>Included By</th>
+                  <th>Groups</th>
+                  <th>Effective Identities</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for role in view.roles %}
+                  <tr>
+                    <td><code>{{ role.name }}</code></td>
+                    <td>
+                      <span class="pill {% if role.is_builtin %}pill-neutral{% else %}pill-info{% endif %}">
+                        {% if role.is_builtin %}Built-in{% else %}Business{% endif %}
+                      </span>
+                    </td>
+                    <td>
+                      {% if role.composite_child_names %}
+                        <code>{{ role.composite_child_names | join(", ") }}</code>
+                      {% else %}
+                        <span class="muted">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if role.included_by_names %}
+                        <code>{{ role.included_by_names | join(", ") }}</code>
+                      {% else %}
+                        <span class="muted">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if role.assigned_group_names %}
+                        {{ role.assigned_group_names | join(", ") }}
+                      {% else %}
+                        <span class="muted">—</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if role.effective_usernames %}
+                        {{ role.effective_usernames | join(", ") }}
+                      {% else %}
+                        <span class="muted">None</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted">No roles match the current search filter.</p>
+        {% endif %}
+      </section>
+
+    {% else %}
+      <section class="card" aria-label="Group hierarchy and memberships">
+        <div class="card-header">
+          <h3>Groups, Hierarchy &amp; Direct Memberships</h3>
+          <span class="muted">{{ view.groups | length }} shown</span>
+        </div>
+        {% if view.groups %}
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Group</th>
+                  <th>Path</th>
+                  <th>Parent Group</th>
+                  <th>Direct Roles</th>
+                  <th>Direct Members</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for grp in view.groups %}
+                  <tr>
+                    <td><strong>{{ grp.name }}</strong></td>
+                    <td><code>{{ grp.path }}</code></td>
+                    <td>
+                      {% if grp.parent_name %}
+                        {{ grp.parent_name }}
+                      {% else %}
+                        <span class="muted">Top-level</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if grp.direct_role_names %}
+                        <code>{{ grp.direct_role_names | join(", ") }}</code>
+                      {% else %}
+                        <span class="muted">None</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if grp.member_usernames %}
+                        {{ grp.member_usernames | join(", ") }}
+                      {% else %}
+                        <span class="muted">No members</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted">No groups match the current search filter.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+
+    <div class="legend-note card">
+      <strong>Understanding IAM role provenance:</strong>
+      <strong>Direct</strong> roles are assigned straight to a user (such as David's
+      <code>administrator</code> role). <strong>Group</strong> roles come from department
+      membership. <strong>Composite</strong> roles are inherited when one role bundles another
+      (multiple overlapping paths are preserved so removing one path does not hide remaining
+      access).
+    </div>
+  {% endif %}
+</div>

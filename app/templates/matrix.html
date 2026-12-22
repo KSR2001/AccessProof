@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="toolbar-row" aria-label="Access matrix overview">
+  <div class="toolbar-copy">
+    <h2 class="section-heading">48-Cell Access Control Matrix &amp; Audit History</h2>
+    <p class="muted">
+      Compare independent expected policy against observed API decisions for every identity and
+      protected operation. Click any cell to inspect sanitized, reproducible evidence.
+    </p>
+  </div>
+  <div class="toolbar-actions">
+    <span id="matrix-refresh-indicator" class="htmx-indicator muted" role="status">Refreshing…</span>
+    <button
+      type="button"
+      class="btn-primary"
+      hx-get="/dashboard/partials/matrix{% if view.selected_run %}?run_id={{ view.selected_run.run_id | urlencode }}&verdict={{ view.verdict_filter }}{% endif %}"
+      hx-target="#matrix-panel"
+      hx-swap="outerHTML"
+      hx-indicator="#matrix-refresh-indicator"
+    >
+      Refresh Matrix
+    </button>
+  </div>
+</section>
+
+{% include "partials/matrix_panel.html" %}
+{% endblock %}

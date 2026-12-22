@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="toolbar-row" aria-label="Audit summary controls">
+  <div class="toolbar-copy">
+    <h2 class="section-heading">Audit &amp; Snapshot Summary</h2>
+    <p class="muted">
+      Displays actual persisted SQLite results. Empty and error states are reported explicitly.
+    </p>
+  </div>
+  <div class="toolbar-actions">
+    <span id="refresh-indicator" class="htmx-indicator muted" role="status">Refreshing…</span>
+    <button
+      type="button"
+      class="btn-primary"
+      hx-get="/dashboard/partials/summary"
+      hx-target="#audit-summary-panel"
+      hx-swap="outerHTML"
+      hx-indicator="#refresh-indicator"
+    >
+      Refresh Summary
+    </button>
+  </div>
+</section>
+
+{% include "partials/summary.html" %}
+{% endblock %}

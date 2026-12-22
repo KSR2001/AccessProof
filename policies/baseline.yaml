@@ -1,0 +1,23 @@
+# Reviewed organizational expectations from docs/PROJECT_PLAN.md.
+# Independently maintained: never generate from Keycloak or API role gates.
+schema_version: 1
+policy_version: baseline-v1
+rows:
+  - identity: alice
+    allow: [directory.read, hr.read, hr.write]
+    deny: [finance.read, finance.write, it.read, it.deploy, admin.read]
+  - identity: bob
+    allow: [directory.read, finance.read, finance.write]
+    deny: [hr.read, hr.write, it.read, it.deploy, admin.read]
+  - identity: charlie
+    allow: [directory.read, it.read, it.deploy]
+    deny: [hr.read, hr.write, finance.read, finance.write, admin.read]
+  - identity: david
+    allow: [directory.read, hr.read, hr.write, finance.read, finance.write, it.read, it.deploy, admin.read]
+    deny: []
+  - identity: emma
+    allow: [directory.read, it.read]
+    deny: [hr.read, hr.write, finance.read, finance.write, it.deploy, admin.read]
+  - identity: anonymous
+    allow: []
+    deny: [directory.read, hr.read, hr.write, finance.read, finance.write, it.read, it.deploy, admin.read]

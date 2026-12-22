@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true}'>
+  <title>{{ page_title }} — AccessProof</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/vendor/chart.umd.min.js" defer></script>
+  <script src="/static/js/dashboard.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">AP</div>
+        <div>
+          <div class="brand-name">AccessProof</div>
+          <div class="brand-tagline">Trust Identities. Verify Access.</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <a href="/dashboard" class="nav-link {% if active_nav == 'overview' %}is-active{% endif %}">
+          <span>Overview</span>
+          <span class="nav-badge nav-badge-live">Live</span>
+        </a>
+        <a href="/dashboard/inventory" class="nav-link {% if active_nav == 'inventory' %}is-active{% endif %}">
+          <span>Identities &amp; Roles</span>
+          <span class="nav-badge nav-badge-live">Live</span>
+        </a>
+        <a href="/dashboard/matrix" class="nav-link {% if active_nav == 'matrix' %}is-active{% endif %}">
+          <span>Access Matrix</span>
+          <span class="nav-badge nav-badge-live">Live</span>
+        </a>
+        <a href="/dashboard/drift" class="nav-link {% if active_nav == 'drift' %}is-active{% endif %}">
+          <span>Permission Drift</span>
+          <span class="nav-badge nav-badge-live">Live</span>
+        </a>
+        <a href="/dashboard/findings" class="nav-link {% if active_nav == 'findings' %}is-active{% endif %}">
+          <span>Findings &amp; Exports</span>
+          <span class="nav-badge nav-badge-live">Live</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-pill">Local Lab · {{ environment }}</div>
+        <div class="version-meta">AccessProof v{{ version }} · Loopback only</div>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-controls="sidebar"
+            aria-expanded="false"
+          >
+            Menu
+          </button>
+          <div>
+            <h1 class="page-title">{{ page_title }}</h1>
+            <p class="page-subtitle">
+              Independent IAM Security Validation Framework · Read-only local console
+            </p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <a href="/api/v1/health" class="status-chip">Health OK</a>
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>Synthetic IAM laboratory · No credentials or tokens are displayed or stored.</span>
+        <span>Phase 14 Security Findings &amp; Report Exports</span>
+      </footer>
+    </div>
+  </div>
+</body>
+</html>

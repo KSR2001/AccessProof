@@ -1,0 +1,92 @@
+{
+  "realm": "accessproof-demo",
+  "displayName": "AccessProof Demo Corporation",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "passwordPolicy": "length(16)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 3600,
+  "roles": {
+    "realm": [
+      {"name": "employee", "description": "Base employee access"},
+      {"name": "hr-manager", "description": "HR department manager", "composite": true, "composites": {"realm": ["employee"]}},
+      {"name": "finance-user", "description": "Finance department user", "composite": true, "composites": {"realm": ["employee"]}},
+      {"name": "developer", "description": "Engineering developer", "composite": true, "composites": {"realm": ["employee"]}},
+      {"name": "intern", "description": "Restricted intern", "composite": true, "composites": {"realm": ["employee"]}},
+      {"name": "administrator", "description": "Synthetic business administrator", "composite": true, "composites": {"realm": ["hr-manager", "finance-user", "developer"]}}
+    ]
+  },
+  "groups": [
+    {"name": "Human Resources", "realmRoles": ["hr-manager"]},
+    {"name": "Finance", "realmRoles": ["finance-user"]},
+    {"name": "Engineering", "realmRoles": ["developer"]},
+    {"name": "Administration"},
+    {"name": "Interns", "realmRoles": ["intern"]}
+  ],
+  "users": [
+    {"username": "alice", "firstName": "Alice", "lastName": "Demo", "email": "alice@example.com", "emailVerified": true, "enabled": true, "groups": ["/Human Resources"]},
+    {"username": "bob", "firstName": "Bob", "lastName": "Demo", "email": "bob@example.com", "emailVerified": true, "enabled": true, "groups": ["/Finance"]},
+    {"username": "charlie", "firstName": "Charlie", "lastName": "Demo", "email": "charlie@example.com", "emailVerified": true, "enabled": true, "groups": ["/Engineering"]},
+    {"username": "david", "firstName": "David", "lastName": "Demo", "email": "david@example.com", "emailVerified": true, "enabled": true, "groups": ["/Administration"], "realmRoles": ["administrator"]},
+    {"username": "emma", "firstName": "Emma", "lastName": "Demo", "email": "emma@example.com", "emailVerified": true, "enabled": true, "groups": ["/Interns"]}
+  ],
+  "clients": [
+    {
+      "clientId": "accessproof-browser",
+      "name": "AccessProof synthetic interactive login",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://127.0.0.1:8000/auth/callback"],
+      "webOrigins": ["http://127.0.0.1:8000"],
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "defaultClientScopes": ["basic", "roles", "profile", "email"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {"name": "Resource API audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "consentRequired": false, "config": {"included.client.audience": "accessproof-resource-api", "access.token.claim": "true", "id.token.claim": "false"}}
+      ]
+    },
+    {
+      "clientId": "accessproof-resource-api",
+      "name": "AccessProof independent resource API audience",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false
+    },
+    {
+      "clientId": "accessproof-inventory",
+      "name": "AccessProof read-only inventory service",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["roles", "kc-admin-api"],
+      "optionalClientScopes": []
+    }
+  ]
+}
