@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="toolbar-row" aria-label="Security findings overview">
+  <div class="toolbar-copy">
+    <h2 class="section-heading">Security Findings &amp; Report Exports</h2>
+    <p class="muted">
+      Review categorized security discrepancies with reproducible evidence references and download
+      sanitized JSON and formula-safe CSV reports. No credentials, tokens or raw HTTP headers are
+      ever included.
+    </p>
+  </div>
+</section>
+
+{% include "partials/findings_panel.html" %}
+{% endblock %}

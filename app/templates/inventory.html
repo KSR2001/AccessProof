@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="toolbar-row" aria-label="Identity inventory overview">
+  <div class="toolbar-copy">
+    <h2 class="section-heading">Configured Identity, Role &amp; Group Relationships</h2>
+    <p class="muted">
+      Inspect normalized provider snapshots showing <strong>direct</strong>,
+      <strong>group-derived</strong> and <strong>composite</strong> role assignments.
+    </p>
+  </div>
+</section>
+
+{% include "partials/inventory_panel.html" %}
+{% endblock %}

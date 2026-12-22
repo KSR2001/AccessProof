@@ -1,0 +1,106 @@
+name: accessproof
+
+services:
+  accessproof-app:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.app
+    environment:
+      ACCESSPROOF_ENVIRONMENT: ${ACCESSPROOF_ENVIRONMENT:-local}
+      ACCESSPROOF_LOG_LEVEL: ${ACCESSPROOF_LOG_LEVEL:-info}
+      ACCESSPROOF_DATABASE_PATH: ${ACCESSPROOF_DATABASE_PATH:-/var/lib/accessproof/accessproof.sqlite3}
+      UVICORN_LOG_LEVEL: ${ACCESSPROOF_LOG_LEVEL:-info}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://accessproof-keycloak:8080}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-accessproof-demo}
+      KEYCLOAK_INVENTORY_CLIENT_ID: ${KEYCLOAK_INVENTORY_CLIENT_ID:-accessproof-inventory}
+      KEYCLOAK_INVENTORY_PAGE_SIZE: ${KEYCLOAK_INVENTORY_PAGE_SIZE:-100}
+    ports:
+      - "127.0.0.1:${ACCESSPROOF_PORT:-8000}:8000"
+    networks:
+      - laboratory
+    volumes:
+      - accessproof-data:/var/lib/accessproof
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).close()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  accessproof-resource-api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.resource-api
+    environment:
+      UVICORN_LOG_LEVEL: ${ACCESSPROOF_LOG_LEVEL:-info}
+      RESOURCE_API_ISSUER: ${KEYCLOAK_ISSUER_URL:-http://127.0.0.1:8080/realms/accessproof-demo}
+      RESOURCE_API_JWKS_URL: ${KEYCLOAK_INTERNAL_URL:-http://accessproof-keycloak:8080}/realms/${KEYCLOAK_REALM:-accessproof-demo}/protocol/openid-connect/certs
+    ports:
+      - "127.0.0.1:${RESOURCE_API_PORT:-8001}:8001"
+    networks:
+      - laboratory
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/v1/health', timeout=2).close()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # Enable explicitly for the synthetic Keycloak laboratory.
+  accessproof-keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    profiles: [keycloak]
+    command: [start-dev]
+    environment:
+      - KC_HOSTNAME=${KEYCLOAK_PUBLIC_URL:-http://127.0.0.1:8080}
+      - KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true
+      - KC_DB=dev-file
+      - KC_HEALTH_ENABLED=true
+      - KC_BOOTSTRAP_ADMIN_CLIENT_ID
+      - KC_BOOTSTRAP_ADMIN_CLIENT_SECRET
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8080}:8080"
+    networks:
+      - laboratory
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+networks:
+  laboratory:
+    driver: bridge
+
+volumes:
+  accessproof-data:
+  keycloak-data:

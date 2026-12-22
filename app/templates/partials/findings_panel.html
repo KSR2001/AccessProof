@@ -1,0 +1,276 @@
+<div id="findings-panel" class="summary-panel">
+  {% if view.state == "error" %}
+    <section class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Audit Database Unavailable</div>
+      <p>{{ view.error_message }}</p>
+      <p class="muted">
+        Verify the local SQLite file configured by <code>ACCESSPROOF_DATABASE_PATH</code>.
+        Raw database errors are withheld for safety.
+      </p>
+    </section>
+
+  {% elif view.state == "empty" %}
+    <section class="card empty-state" aria-label="Empty findings state">
+      <div class="pill pill-neutral">Explicit Empty State</div>
+      <h3>No persisted audit runs recorded yet</h3>
+      <p>
+        Execute a real local authorization audit so AccessProof can classify discrepancies,
+        attach reproducible evidence links and generate downloadable JSON and CSV reports.
+      </p>
+      <div class="command-box">
+        <div class="command-label">Run a persisted local audit</div>
+        <pre><code>make keycloak-up
+make up
+make audit</code></pre>
+      </div>
+      <div class="planned-actions">
+        <a href="/dashboard" class="btn-primary">← Back to Security Overview</a>
+      </div>
+    </section>
+
+  {% elif view.state == "not_found" %}
+    <section class="banner banner-warn" role="alert">
+      <div class="banner-title">Audit Run Not Found</div>
+      <p>{{ view.error_message or "The selected audit run was not found in local storage." }}</p>
+      <div class="planned-actions">
+        <a href="/dashboard/findings" class="btn-primary">Inspect Latest Audit Run</a>
+      </div>
+    </section>
+
+  {% else %}
+    {% set run = view.selected_run %}
+    {% set c = view.counts %}
+
+    <section
+      class="banner {% if c.total == 0 and run.passed %}banner-pass{% elif c.unexpected_allow > 0 %}banner-error{% else %}banner-warn{% endif %}"
+      aria-label="Findings verdict banner"
+    >
+      <div class="banner-header">
+        <div>
+          <div class="banner-title">
+            {% if c.total == 0 and run.passed %}
+              No Security Findings — All {{ run.recorded_case_count }} / {{ run.expected_case_count }} Expectations Matched
+            {% elif c.unexpected_allow > 0 %}
+              {{ c.total }} Security Finding(s) Detected — Includes {{ c.unexpected_allow }} Excessive Access Discrepancy(ies)
+            {% else %}
+              {{ c.total }} Security Finding(s) Recorded for Run {{ run.run_id[:8] }}…
+            {% endif %}
+          </div>
+          <div class="banner-meta">
+            Run <code>{{ run.run_id }}</code> · Status <code>{{ run.status }}</code> ·
+            Policy <code>{{ run.policy_version }}</code> ·
+            Started {{ run.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}
+            {% if run.snapshot_id %}
+              · Snapshot
+              <a href="/dashboard/inventory?snapshot_id={{ run.snapshot_id | urlencode }}">
+                <code>{{ run.snapshot_id[:8] }}…</code>
+              </a>
+              {% if view.linked_drift_count > 0 %}
+                · <a href="/dashboard/drift?current_id={{ run.snapshot_id | urlencode }}">{{ view.linked_drift_count }} linked drift event(s)</a>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+        <span class="pill {% if c.total == 0 and run.passed %}pill-pass{% elif c.unexpected_allow > 0 %}pill-error{% else %}pill-warn{% endif %}">
+          {% if c.total == 0 and run.passed %}CLEAN{% elif c.unexpected_allow > 0 %}EXCESSIVE ACCESS{% else %}REVIEW{% endif %}
+        </span>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Findings summary metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Total Findings</div>
+        <div class="kpi-value {% if c.total == 0 %}text-pass{% else %}text-error{% endif %}">
+          {{ c.total }}
+        </div>
+        <div class="kpi-note">
+          {% if view.persisted_count > 0 %}
+            {{ view.persisted_count }} stored in SQLite
+          {% elif c.total == 0 %}
+            0 discrepancies or errors
+          {% else %}
+            Derived read-only from stored run
+          {% endif %}
+        </div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Excessive Access</div>
+        <div class="kpi-value {% if c.unexpected_allow > 0 %}text-error{% else %}text-pass{% endif %}">
+          {{ c.unexpected_allow }}
+        </div>
+        <div class="kpi-note">Expected deny · observed allow</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Incorrect Denials</div>
+        <div class="kpi-value {% if c.unexpected_deny > 0 %}text-warn{% endif %}">
+          {{ c.unexpected_deny }}
+        </div>
+        <div class="kpi-note">Expected allow · observed deny</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Errors &amp; Issues</div>
+        <div class="kpi-value {% if c.errors_or_issues > 0 %}text-warn{% endif %}">
+          {{ c.errors_or_issues }}
+        </div>
+        <div class="kpi-note">Auth, infra, unexecuted &amp; session</div>
+      </article>
+    </section>
+
+    <section class="card export-card" aria-label="Sanitized report exports">
+      <div class="card-header">
+        <div>
+          <h3>Portable Sanitized Report Exports</h3>
+          <p class="muted export-note">
+            Exports faithfully reflect run <code>{{ run.run_id[:8] }}…</code> with zero tokens,
+            passwords or cookies. CSV cells neutralize spreadsheet formulas (<code>= + - @</code>).
+          </p>
+        </div>
+        <div class="export-bar">
+          <a
+            href="/dashboard/exports/audit.json?run_id={{ run.run_id | urlencode }}"
+            class="btn-primary"
+            download
+          >
+            Download Audit JSON
+          </a>
+          <a
+            href="/dashboard/exports/findings.csv?run_id={{ run.run_id | urlencode }}"
+            class="btn-secondary"
+            download
+          >
+            Download Findings CSV
+          </a>
+          <a
+            href="/dashboard/exports/results.csv?run_id={{ run.run_id | urlencode }}"
+            class="btn-secondary"
+            download
+          >
+            Download All Results CSV ({{ run.recorded_case_count }})
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="card filter-card" aria-label="Findings filters">
+      <form
+        id="findings-filters"
+        method="get"
+        action="/dashboard/findings"
+        class="filter-form"
+        hx-get="/dashboard/partials/findings"
+        hx-target="#findings-panel"
+        hx-swap="outerHTML"
+        hx-trigger="change from:select, submit"
+      >
+        <label class="filter-field filter-search">
+          <span class="filter-label">Audit Run</span>
+          <select name="run_id">
+            {% for option in view.available_runs %}
+              <option value="{{ option.run_id }}" {% if option.run_id == run.run_id %}selected{% endif %}>
+                {{ option.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }} ·
+                {% if option.passed %}PASS{% else %}{{ option.status | upper }}{% endif %}
+                ({{ option.recorded_case_count }}/{{ option.expected_case_count }}) ·
+                {{ option.run_id[:8] }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-label">Severity</span>
+          <select name="severity">
+            <option value="all" {% if view.severity_filter == 'all' %}selected{% endif %}>All severities</option>
+            <option value="critical" {% if view.severity_filter == 'critical' %}selected{% endif %}>Critical</option>
+            <option value="high" {% if view.severity_filter == 'high' %}selected{% endif %}>High</option>
+            <option value="medium" {% if view.severity_filter == 'medium' %}selected{% endif %}>Medium</option>
+            <option value="low" {% if view.severity_filter == 'low' %}selected{% endif %}>Low</option>
+            <option value="info" {% if view.severity_filter == 'info' %}selected{% endif %}>Info</option>
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-label">Category</span>
+          <select name="finding_type">
+            <option value="all" {% if view.type_filter == 'all' %}selected{% endif %}>All categories</option>
+            <option value="unexpected_allow" {% if view.type_filter == 'unexpected_allow' %}selected{% endif %}>Excessive access</option>
+            <option value="unexpected_deny" {% if view.type_filter == 'unexpected_deny' %}selected{% endif %}>Incorrect denial</option>
+            <option value="authentication_error" {% if view.type_filter == 'authentication_error' %}selected{% endif %}>Authentication error</option>
+            <option value="infrastructure_error" {% if view.type_filter == 'infrastructure_error' %}selected{% endif %}>Infrastructure error</option>
+            <option value="unexpected_response" {% if view.type_filter == 'unexpected_response' %}selected{% endif %}>Unexpected response</option>
+            <option value="not_executed" {% if view.type_filter == 'not_executed' %}selected{% endif %}>Not executed</option>
+            <option value="session_issue" {% if view.type_filter == 'session_issue' %}selected{% endif %}>Session issue</option>
+          </select>
+        </label>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn-secondary">Filter</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="Findings list">
+      <div class="card-header">
+        <h3>Actionable Security Findings</h3>
+        <span class="muted">{{ view.findings | length }} displayed of {{ c.total }}</span>
+      </div>
+
+      {% if view.findings %}
+        <div class="finding-stack">
+          {% for item in view.findings %}
+            <article class="finding-card">
+              <div class="finding-header">
+                <div class="finding-badges">
+                  <span class="pill {{ item.severity_badge }}">{{ item.severity }}</span>
+                  <span class="pill {{ item.type_badge }}">{{ item.type_label }}</span>
+                  <code class="chip">{{ item.identity }}</code>
+                  {% if item.operation_id %}
+                    <code class="chip">{{ item.operation_id }}</code>
+                  {% endif %}
+                </div>
+                <code class="muted evidence-ref">{{ item.evidence_reference }}</code>
+              </div>
+
+              <h4 class="finding-summary">{{ item.summary }}</h4>
+              <p class="finding-explanation">{{ item.explanation }}</p>
+
+              <div class="finding-meta">
+                {% if item.http_method and item.resource_path %}
+                  <span>Request: <code>{{ item.http_method }} {{ item.resource_path }}</code></span>
+                {% endif %}
+                {% if item.expected %}
+                  <span>Expected: <code>{{ item.expected }}</code></span>
+                {% endif %}
+                {% if item.observed %}
+                  <span>Observed: <code>{{ item.observed }}</code></span>
+                {% endif %}
+                {% if item.http_status is not none %}
+                  <span>HTTP: <code>{{ item.http_status }}</code></span>
+                {% endif %}
+                {% if item.evidence %}
+                  <span>Evidence: <code>{{ item.evidence }}</code></span>
+                {% endif %}
+              </div>
+
+              <div class="finding-links">
+                {% if item.matrix_href %}
+                  <a href="{{ item.matrix_href }}" class="text-link">Inspect in Access Matrix →</a>
+                {% endif %}
+                {% if item.snapshot_href %}
+                  <a href="{{ item.snapshot_href }}" class="text-link">Inspect Snapshot Provenance →</a>
+                {% endif %}
+              </div>
+            </article>
+          {% endfor %}
+        </div>
+      {% elif c.total > 0 %}
+        <p class="muted">No findings match the currently selected severity or category filter.</p>
+      {% else %}
+        <p class="muted">
+          This audit run passed cleanly with zero discrepancies, zero authentication/infrastructure
+          errors and zero session issues. You can still export the full JSON audit report or the
+          {{ run.recorded_case_count }}-row Results CSV above as reproducible baseline proof.
+        </p>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>

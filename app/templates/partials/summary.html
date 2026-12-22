@@ -1,0 +1,262 @@
+<div id="audit-summary-panel" class="summary-panel">
+  {% if summary.state == "error" %}
+    <section class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Audit Database Unavailable</div>
+      <p>{{ summary.error_message }}</p>
+      <p class="muted">
+        Verify the local SQLite file configured by <code>ACCESSPROOF_DATABASE_PATH</code>
+        and initialize the schema before refreshing. Raw database errors are withheld for safety.
+      </p>
+    </section>
+
+  {% elif summary.state == "empty" %}
+    <section class="card empty-state" aria-label="Empty audit state">
+      <div class="pill pill-neutral">Explicit Empty State</div>
+      <h3>No persisted audits or identity snapshots recorded yet</h3>
+      <p>
+        AccessProof never fabricates audit numbers. Run a real baseline audit against your local
+        Keycloak realm and independent resource API, then refresh this summary.
+      </p>
+      <div class="command-box">
+        <div class="command-label">Local laboratory commands</div>
+        <pre><code>make keycloak-up
+make up
+make test-core-integration</code></pre>
+      </div>
+      <div class="kpi-grid kpi-grid-compact">
+        <article class="kpi-card">
+          <div class="kpi-label">Stored Audit Runs</div>
+          <div class="kpi-value">0</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Complete Snapshots</div>
+          <div class="kpi-value">0</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Expected Baseline Matrix</div>
+          <div class="kpi-value">48 cases</div>
+          <div class="kpi-note">19 allow · 29 deny (incl. 8 anonymous)</div>
+        </article>
+      </div>
+    </section>
+
+  {% else %}
+    {% set run = summary.latest_run %}
+    {% set b = summary.latest_breakdown %}
+
+    {% if run is not none %}
+      <section
+        class="banner {% if run.passed %}banner-pass{% elif run.status == 'completed' %}banner-warn{% else %}banner-error{% endif %}"
+        aria-label="Latest audit status"
+      >
+        <div class="banner-header">
+          <div>
+            <div class="banner-title">
+              {% if run.passed %}
+                Baseline Verified — All {{ run.recorded_case_count }} Policy Expectations Matched
+              {% elif run.status == "completed" %}
+                Security Discrepancies Detected in Latest Completed Audit
+              {% elif run.status == "in_progress" %}
+                Audit Run In Progress (Not Finalized)
+              {% elif run.status == "incomplete" %}
+                Incomplete Audit Run — Not All Cases Were Executed
+              {% else %}
+                Audit Run Failed — Inconclusive Errors or Session Issues Present
+              {% endif %}
+            </div>
+            <div class="banner-meta">
+              Run <code>{{ run.run_id }}</code> · Policy <code>{{ run.policy_version }}</code>
+              (SHA-256 <code>{{ run.policy_digest[:12] }}…</code>) ·
+              Started {{ run.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}
+            </div>
+          </div>
+          <span class="pill {% if run.passed %}pill-pass{% elif run.status == 'completed' %}pill-warn{% else %}pill-error{% endif %}">
+            {{ run.status }}
+          </span>
+        </div>
+      </section>
+    {% else %}
+      <section class="banner banner-neutral" aria-label="Snapshots without audit runs">
+        <div class="banner-title">Identity Snapshots Stored — No Audit Runs Yet</div>
+        <p class="muted">
+          {{ summary.complete_snapshots }} complete and {{ summary.incomplete_snapshots }}
+          incomplete snapshots are persisted. Execute an authorization audit to populate run metrics.
+        </p>
+      </section>
+    {% endif %}
+
+    <section class="kpi-grid" aria-label="Key audit metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Latest Run Verdict</div>
+        <div class="kpi-value">
+          {% if run is none %}
+            None
+          {% elif run.passed %}
+            PASS
+          {% else %}
+            FAIL
+          {% endif %}
+        </div>
+        <div class="kpi-note">
+          {% if run is not none %}
+            {{ run.recorded_case_count }} / {{ run.expected_case_count }} cases recorded
+          {% else %}
+            No run recorded yet
+          {% endif %}
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Policy Matches</div>
+        <div class="kpi-value text-pass">{{ b.total_matches }}</div>
+        <div class="kpi-note">
+          {{ b.allowed_match }} allow · {{ b.denied_match }} auth deny · {{ b.anonymous_match }} anon 401
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Discrepancies</div>
+        <div class="kpi-value {% if b.total_discrepancies > 0 %}text-error{% endif %}">
+          {{ b.total_discrepancies }}
+        </div>
+        <div class="kpi-note">
+          {{ b.unexpected_allow }} unexpected allow · {{ b.unexpected_deny }} unexpected deny
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Errors / Unexecuted</div>
+        <div class="kpi-value {% if b.errors > 0 or (run and run.issues) %}text-warn{% endif %}">
+          {{ b.errors }}
+        </div>
+        <div class="kpi-note">
+          {% if run is not none %}
+            {{ run.issues | length }} session issue(s)
+          {% else %}
+            Never counted as denials
+          {% endif %}
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Stored Audit Runs</div>
+        <div class="kpi-value">{{ summary.total_runs }}</div>
+        <div class="kpi-note">Durable SQLite history</div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-label">Identity Snapshots</div>
+        <div class="kpi-value">{{ summary.complete_snapshots }}</div>
+        <div class="kpi-note">
+          complete · {{ summary.incomplete_snapshots }} incomplete
+        </div>
+      </article>
+    </section>
+
+    <div class="two-col-grid">
+      <section class="card" aria-label="Latest audit outcome chart">
+        <div class="card-header">
+          <h3>Latest Audit Outcome Breakdown</h3>
+          <span class="muted">Chart.js · Local bundle</span>
+        </div>
+        {% if run is not none and run.results %}
+          <div class="chart-wrap">
+            <canvas id="audit-outcome-chart" aria-label="Authorization outcome breakdown chart"></canvas>
+          </div>
+          <script id="audit-chart-data" type="application/json">{{ chart_payload_json | safe }}</script>
+        {% else %}
+          <p class="muted">No authorization case results recorded yet to chart.</p>
+        {% endif %}
+        <div class="legend-note">
+          <strong>Why 401, 403 and errors stay separate:</strong>
+          HTTP 403 means a valid identity lacked permission; HTTP 401 for an employee means
+          authentication failed; network or server errors are always inconclusive.
+        </div>
+      </section>
+
+      <section class="card" aria-label="Recent identity snapshots">
+        <div class="card-header">
+          <h3>Recent Identity Snapshots</h3>
+          <a href="/dashboard/inventory" class="text-link">Explore identities &amp; roles →</a>
+        </div>
+        {% if summary.recent_snapshots %}
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Captured (UTC)</th>
+                  <th>Realm</th>
+                  <th>Status</th>
+                  <th>Identities</th>
+                  <th>Assignments</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for snap in summary.recent_snapshots %}
+                  <tr>
+                    <td>{{ snap.captured_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                    <td><code>{{ snap.realm }}</code></td>
+                    <td>
+                      <span class="pill {% if snap.status == 'complete' %}pill-pass{% else %}pill-warn{% endif %}">
+                        {{ snap.status }}
+                      </span>
+                    </td>
+                    <td>{{ snap.identity_count }}</td>
+                    <td>{{ snap.assignment_count }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="muted">No identity snapshots stored yet.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <section class="card" aria-label="Recent audit runs">
+      <div class="card-header">
+        <h3>Recent Audit Runs</h3>
+        <a href="/dashboard/matrix" class="text-link">Explore access matrix &amp; history →</a>
+      </div>
+      {% if summary.recent_runs %}
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Started (UTC)</th>
+                <th>Run ID</th>
+                <th>Policy</th>
+                <th>Cases</th>
+                <th>Status</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in summary.recent_runs %}
+                <tr>
+                  <td>{{ item.started_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                  <td><code>{{ item.run_id }}</code></td>
+                  <td><code>{{ item.policy_version }}</code></td>
+                  <td>{{ item.recorded_case_count }} / {{ item.expected_case_count }}</td>
+                  <td>
+                    <span class="pill {% if item.status == 'completed' %}pill-pass{% elif item.status in ['in_progress', 'incomplete'] %}pill-warn{% else %}pill-error{% endif %}">
+                      {{ item.status }}
+                    </span>
+                  </td>
+                  <td>
+                    <span class="pill {% if item.passed %}pill-pass{% else %}pill-error{% endif %}">
+                      {% if item.passed %}PASS{% else %}FAIL{% endif %}
+                    </span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="muted">No audit runs recorded yet.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>

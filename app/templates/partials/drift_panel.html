@@ -1,0 +1,307 @@
+<div id="drift-panel" class="summary-panel">
+  {% if view.state == "error" %}
+    <section class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Snapshot Database Unavailable</div>
+      <p>{{ view.error_message }}</p>
+      <p class="muted">
+        Verify the local SQLite file configured by <code>ACCESSPROOF_DATABASE_PATH</code>.
+        Raw database errors are withheld for safety.
+      </p>
+    </section>
+
+  {% elif view.state == "empty" %}
+    <section class="card empty-state" aria-label="Empty snapshot history">
+      <div class="pill pill-neutral">Explicit Empty State</div>
+      <h3>No identity snapshots persisted yet</h3>
+      <p>
+        Capture at least two complete snapshots over time (for example by running
+        <code>make audit</code> before and after a configuration change) to detect permission
+        drift.
+      </p>
+      <div class="command-box">
+        <div class="command-label">Capture and compare local snapshots</div>
+        <pre><code>make keycloak-up
+make up
+make audit</code></pre>
+      </div>
+      <div class="planned-actions">
+        <a href="/dashboard" class="btn-primary">← Back to Security Overview</a>
+      </div>
+    </section>
+
+  {% elif view.state == "incomplete_only" %}
+    <section class="banner banner-warn" role="status">
+      <div class="banner-title">Cannot Compute Drift — Only Incomplete Snapshots Exist</div>
+      <p>
+        {{ view.incomplete_snapshot_count }} incomplete snapshot(s) were recorded after failed
+        provider collections. AccessProof refuses to compare incomplete snapshots so outages are
+        never misreported as removed permissions.
+      </p>
+    </section>
+
+  {% elif view.state == "single_snapshot" %}
+    <section class="card empty-state" aria-label="Single baseline snapshot">
+      <div class="pill pill-info">Baseline Captured</div>
+      <h3>One complete snapshot stored — capture a second snapshot to detect drift</h3>
+      <p>
+        Current baseline snapshot: <code>{{ view.current_snapshot.snapshot_id }}</code>
+        (realm <code>{{ view.current_snapshot.realm }}</code>,
+        captured {{ view.current_snapshot.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }},
+        {{ view.current_snapshot.identity_count }} identities,
+        {{ view.current_snapshot.assignment_count }} assignment paths).
+      </p>
+      {% if view.incomplete_snapshot_count > 0 %}
+        <p class="muted">
+          Note: {{ view.incomplete_snapshot_count }} incomplete snapshot(s) are recorded in
+          history and excluded from drift comparisons.
+        </p>
+      {% endif %}
+      <div class="planned-actions">
+        <a href="/dashboard/inventory?snapshot_id={{ view.current_snapshot.snapshot_id | urlencode }}" class="btn-primary">
+          Inspect Baseline Snapshot →
+        </a>
+      </div>
+    </section>
+
+  {% elif view.state == "not_found" %}
+    <section class="banner banner-warn" role="alert">
+      <div class="banner-title">Snapshot Comparison Not Available</div>
+      <p>{{ view.error_message or "The selected snapshots cannot be compared." }}</p>
+      <div class="planned-actions">
+        <a href="/dashboard/drift" class="btn-primary">Compare Latest Two Complete Snapshots</a>
+      </div>
+    </section>
+
+  {% else %}
+    {% set base = view.baseline_snapshot %}
+    {% set curr = view.current_snapshot %}
+    {% set rep = view.report %}
+
+    <section
+      class="banner {% if rep.has_drift %}banner-warn{% else %}banner-pass{% endif %}"
+      aria-label="Drift comparison result"
+    >
+      <div class="banner-header">
+        <div>
+          <div class="banner-title">
+            {% if rep.has_drift %}
+              Permission Drift Detected — {{ rep.events | length }} Change(s) Between Snapshots
+            {% else %}
+              No Permission Drift Detected — Snapshots Match Exactly
+            {% endif %}
+          </div>
+          <div class="banner-meta">
+            Realm <code>{{ rep.realm }}</code> ({{ rep.provider }}) ·
+            Baseline <code>{{ base.snapshot_id[:8] }}…</code>
+            ({{ base.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}) →
+            Current <code>{{ curr.snapshot_id[:8] }}…</code>
+            ({{ curr.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }})
+            {% if view.incomplete_snapshot_count > 0 %}
+              · {{ view.incomplete_snapshot_count }} incomplete snapshot(s) excluded
+            {% endif %}
+          </div>
+        </div>
+        <span class="pill {% if rep.has_drift %}pill-warn{% else %}pill-pass{% endif %}">
+          {% if rep.has_drift %}DRIFT{% else %}STABLE{% endif %}
+        </span>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Drift summary metrics">
+      <article class="kpi-card">
+        <div class="kpi-label">Total Changes</div>
+        <div class="kpi-value {% if rep.has_drift %}text-warn{% else %}text-pass{% endif %}">
+          {{ rep.events | length }}
+        </div>
+        <div class="kpi-note">{{ view.persisted_event_count }} persisted in SQLite</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Assignments Added</div>
+        <div class="kpi-value {% if rep.assignment_added_count > 0 %}text-error{% endif %}">
+          {{ rep.assignment_added_count }}
+        </div>
+        <div class="kpi-note">Direct, group &amp; composite paths</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Assignments Removed</div>
+        <div class="kpi-value {% if rep.assignment_removed_count > 0 %}text-warn{% endif %}">
+          {{ rep.assignment_removed_count }}
+        </div>
+        <div class="kpi-note">Revoked or detached paths</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Complete Snapshots</div>
+        <div class="kpi-value">{{ view.complete_snapshots | length }}</div>
+        <div class="kpi-note">{{ view.incomplete_snapshot_count }} incomplete excluded</div>
+      </article>
+    </section>
+
+    <section class="card filter-card" aria-label="Snapshot comparison selectors">
+      <form
+        id="drift-filters"
+        method="get"
+        action="/dashboard/drift"
+        class="filter-form"
+        hx-get="/dashboard/partials/drift"
+        hx-target="#drift-panel"
+        hx-swap="outerHTML"
+        hx-trigger="change from:select, submit"
+      >
+        <label class="filter-field filter-search">
+          <span class="filter-label">Baseline Snapshot (Before)</span>
+          <select name="baseline_id">
+            {% for option in view.complete_snapshots %}
+              <option value="{{ option.snapshot_id }}" {% if option.snapshot_id == base.snapshot_id %}selected{% endif %}>
+                {{ option.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }} · {{ option.realm }} ({{ option.assignment_count }} paths) · {{ option.snapshot_id[:8] }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="filter-field filter-search">
+          <span class="filter-label">Current Snapshot (After)</span>
+          <select name="current_id">
+            {% for option in view.complete_snapshots %}
+              <option value="{{ option.snapshot_id }}" {% if option.snapshot_id == curr.snapshot_id %}selected{% endif %}>
+                {{ option.captured_at.strftime("%Y-%m-%d %H:%M:%S UTC") }} · {{ option.realm }} ({{ option.assignment_count }} paths) · {{ option.snapshot_id[:8] }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-label">Change Filter</span>
+          <select name="change">
+            <option value="all" {% if view.change_filter == 'all' %}selected{% endif %}>All changes</option>
+            <option value="assignments" {% if view.change_filter == 'assignments' %}selected{% endif %}>Role assignments only</option>
+            <option value="added" {% if view.change_filter == 'added' %}selected{% endif %}>Additions only</option>
+            <option value="removed" {% if view.change_filter == 'removed' %}selected{% endif %}>Removals only</option>
+          </select>
+        </label>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn-secondary">Compare</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="Detailed permission drift changes">
+      <div class="card-header">
+        <h3>Detected Permission &amp; Identity Changes</h3>
+        <span class="muted">{{ view.events | length }} displayed</span>
+      </div>
+      {% if view.events %}
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Change</th>
+                <th>Identity</th>
+                <th>Role / Group</th>
+                <th>Source</th>
+                <th>Provenance Path</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ev in view.events %}
+                <tr>
+                  <td><span class="pill {{ ev.badge_class }}">{{ ev.change_label }}</span></td>
+                  <td>
+                    {% if ev.username %}
+                      <code>{{ ev.username }}</code>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if ev.role_name %}
+                      <code>{{ ev.role_name }}</code>
+                      {% if ev.group_name %}
+                        <span class="muted">({{ ev.group_name }})</span>
+                      {% endif %}
+                    {% elif ev.group_name %}
+                      <strong>{{ ev.group_name }}</strong>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if ev.assignment_source %}
+                      <span class="pill {% if ev.assignment_source == 'direct' %}pill-pass{% elif ev.assignment_source == 'group' %}pill-info{% else %}pill-warn{% endif %}">
+                        {{ ev.assignment_source }}
+                      </span>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if ev.role_path_names %}
+                      <code class="path-chain">{{ ev.role_path_names | join(" -> ") }}</code>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif rep.has_drift %}
+        <p class="muted">No changes match the selected change filter.</p>
+      {% else %}
+        <p class="muted">
+          No identities, roles, groups, memberships or assignment paths changed between these two
+          complete snapshots.
+        </p>
+      {% endif %}
+    </section>
+
+    <section class="card" aria-label="Snapshot timeline">
+      <div class="card-header">
+        <h3>Snapshot History Timeline</h3>
+        <span class="muted">{{ view.all_snapshots | length }} stored snapshot(s)</span>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Captured (UTC)</th>
+              <th>Snapshot ID</th>
+              <th>Realm</th>
+              <th>Status</th>
+              <th>Identities</th>
+              <th>Assignments</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in view.all_snapshots %}
+              <tr class="{% if item.snapshot_id in [base.snapshot_id, curr.snapshot_id] %}row-selected{% endif %}">
+                <td>{{ item.captured_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                <td>
+                  {% if item.status == "complete" %}
+                    <a href="/dashboard/inventory?snapshot_id={{ item.snapshot_id | urlencode }}">
+                      <code>{{ item.snapshot_id }}</code>
+                    </a>
+                  {% else %}
+                    <code>{{ item.snapshot_id }}</code>
+                  {% endif %}
+                </td>
+                <td><code>{{ item.realm }}</code></td>
+                <td>
+                  <span class="pill {% if item.status == 'complete' %}pill-pass{% else %}pill-warn{% endif %}">
+                    {{ item.status }}
+                  </span>
+                  {% if item.error_category %}
+                    <span class="muted">({{ item.error_category }})</span>
+                  {% endif %}
+                </td>
+                <td>{{ item.identity_count }}</td>
+                <td>{{ item.assignment_count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+</div>

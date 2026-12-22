@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="toolbar-row" aria-label="Permission drift overview">
+  <div class="toolbar-copy">
+    <h2 class="section-heading">Permission Snapshots &amp; Drift Detection</h2>
+    <p class="muted">
+      Compare any two <strong>complete</strong> normalized snapshots to identify direct,
+      group-derived and composite permission additions or removals. Incomplete snapshots are
+      never treated as revoked permissions.
+    </p>
+  </div>
+</section>
+
+{% include "partials/drift_panel.html" %}
+{% endblock %}

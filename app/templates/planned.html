@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="card planned-card" aria-label="Planned dashboard view">
+  <div class="pill pill-neutral">Planned · {{ spec.phase }}</div>
+  <h2>{{ spec.title }}</h2>
+  <p>{{ spec.summary }}</p>
+
+  <div class="planned-list-box">
+    <h3>Planned capabilities for {{ spec.phase }}</h3>
+    <ul>
+      {% for item in spec.capabilities %}
+        <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {% if summary.state == "error" %}
+    <div class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Audit Database Unavailable</div>
+      <p>{{ summary.error_message }}</p>
+    </div>
+  {% else %}
+    <div class="kpi-grid kpi-grid-compact">
+      <article class="kpi-card">
+        <div class="kpi-label">Currently Stored Runs</div>
+        <div class="kpi-value">{{ summary.total_runs }}</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Complete Snapshots Ready</div>
+        <div class="kpi-value">{{ summary.complete_snapshots }}</div>
+      </article>
+    </div>
+  {% endif %}
+
+  <div class="planned-actions">
+    <a href="/dashboard" class="btn-primary">← Back to Security Overview</a>
+  </div>
+</section>
+{% endblock %}

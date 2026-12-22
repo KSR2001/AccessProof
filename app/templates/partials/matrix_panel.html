@@ -1,0 +1,330 @@
+<div id="matrix-panel" class="summary-panel">
+  {% if view.state == "error" %}
+    <section class="banner banner-error" role="alert">
+      <div class="banner-title">Persisted Audit History Unavailable</div>
+      <p>{{ view.error_message }}</p>
+      <p class="muted">
+        Verify the local SQLite database configured by <code>ACCESSPROOF_DATABASE_PATH</code>.
+        Raw database errors are withheld for safety.
+      </p>
+    </section>
+
+  {% elif view.state == "empty" %}
+    <section class="card empty-state" aria-label="Empty audit history">
+      <div class="pill pill-neutral">Explicit Empty State</div>
+      <h3>No persisted authorization audit runs yet</h3>
+      <p>
+        Browser logins and synthetic credentials remain on the VM host — never inside the web
+        container. Run a local baseline audit to persist all 48 cells into this dashboard's SQLite
+        volume, then refresh.
+      </p>
+      <div class="command-box">
+        <div class="command-label">Run and persist a local baseline audit</div>
+        <pre><code>make keycloak-up
+make up
+make audit</code></pre>
+      </div>
+      <div class="planned-actions">
+        <a href="/dashboard" class="btn-primary">← Back to Security Overview</a>
+      </div>
+    </section>
+
+  {% elif view.state == "not_found" %}
+    <section class="banner banner-warn" role="alert">
+      <div class="banner-title">Requested Audit Run Not Found</div>
+      <p>The selected audit run identifier does not exist in local storage.</p>
+      <div class="planned-actions">
+        <a href="/dashboard/matrix" class="btn-primary">Load Latest Audit Run</a>
+      </div>
+    </section>
+
+  {% else %}
+    {% set run = view.selected_run %}
+    {% set c = view.counts %}
+
+    <section
+      class="banner {% if run.passed %}banner-pass{% elif run.status == 'completed' %}banner-warn{% else %}banner-error{% endif %}"
+      aria-label="Selected audit run status"
+    >
+      <div class="banner-header">
+        <div>
+          <div class="banner-title">
+            {% if run.passed %}
+              Audit Passed — {{ c.matches }} / {{ c.total_expected }} Expectations Matched
+            {% elif run.status == "completed" %}
+              Completed With Discrepancies — {{ c.unexpected_allows + c.unexpected_denies }} Discrepancy(ies)
+            {% elif run.status == "in_progress" %}
+              In-Progress Audit Run — {{ c.total_recorded }} / {{ c.total_expected }} Recorded ({{ c.missing_cells }} Missing)
+            {% elif run.status == "incomplete" %}
+              Incomplete Audit Run — {{ c.total_recorded }} / {{ c.total_expected }} Recorded
+            {% else %}
+              Failed Audit Run — Inconclusive Errors or Session Issues Recorded
+            {% endif %}
+          </div>
+          <div class="banner-meta">
+            Run <code>{{ run.run_id }}</code> ·
+            Policy <code>{{ run.policy_version }}</code>
+            (SHA-256 <code>{{ run.policy_digest[:12] }}…</code>) ·
+            Target <code>{{ run.resource_url }}</code> ·
+            Started {{ run.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}
+            {% if run.snapshot_id %}
+              · Snapshot
+              <a href="/dashboard/inventory?snapshot_id={{ run.snapshot_id | urlencode }}" class="text-link">
+                <code>{{ run.snapshot_id[:8] }}…</code>
+              </a>
+            {% endif %}
+          </div>
+        </div>
+        <div class="identity-badges">
+          <span class="pill {% if run.passed %}pill-pass{% elif run.status == 'completed' %}pill-warn{% else %}pill-error{% endif %}">
+            {{ run.status }}
+          </span>
+          <span class="pill {% if run.passed %}pill-pass{% else %}pill-error{% endif %}">
+            {% if run.passed %}PASS{% else %}FAIL{% endif %}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid" aria-label="Matrix outcome totals">
+      <article class="kpi-card">
+        <div class="kpi-label">Allowed Matches</div>
+        <div class="kpi-value text-pass">{{ c.allowed_matches }}</div>
+        <div class="kpi-note">Expected allow · HTTP 200</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Authenticated Denies</div>
+        <div class="kpi-value">{{ c.denied_matches }}</div>
+        <div class="kpi-note">Expected deny · HTTP 403</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Anonymous Rejects</div>
+        <div class="kpi-value">{{ c.anonymous_matches }}</div>
+        <div class="kpi-note">No token · HTTP 401 Bearer</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Discrepancies</div>
+        <div class="kpi-value {% if c.unexpected_allows + c.unexpected_denies > 0 %}text-error{% endif %}">
+          {{ c.unexpected_allows + c.unexpected_denies }}
+        </div>
+        <div class="kpi-note">{{ c.unexpected_allows }} leak · {{ c.unexpected_denies }} blocked</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Errors / Missing</div>
+        <div class="kpi-value {% if c.errors + c.missing_cells > 0 %}text-warn{% endif %}">
+          {{ c.errors + c.missing_cells }}
+        </div>
+        <div class="kpi-note">{{ c.errors }} error · {{ c.missing_cells }} missing</div>
+      </article>
+    </section>
+
+    <section class="card filter-card" aria-label="Matrix run and verdict filters">
+      <form
+        id="matrix-filters"
+        method="get"
+        action="/dashboard/matrix"
+        class="filter-form"
+        hx-get="/dashboard/partials/matrix"
+        hx-target="#matrix-panel"
+        hx-swap="outerHTML"
+        hx-trigger="change from:select, submit"
+      >
+        <label class="filter-field filter-search">
+          <span class="filter-label">Selected Audit Run</span>
+          <select name="run_id">
+            {% for item in view.available_runs %}
+              <option value="{{ item.run_id }}" {% if item.run_id == run.run_id %}selected{% endif %}>
+                {{ item.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }} · {{ item.status }} ·
+                {% if item.passed %}PASS{% else %}FAIL{% endif %} ({{ item.recorded_case_count }}/{{ item.expected_case_count }}) · {{ item.run_id[:8] }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span class="filter-label">Highlight Filter</span>
+          <select name="verdict">
+            <option value="all" {% if view.verdict_filter == 'all' %}selected{% endif %}>All 48 cells</option>
+            <option value="discrepancies" {% if view.verdict_filter == 'discrepancies' %}selected{% endif %}>Discrepancies only</option>
+            <option value="errors" {% if view.verdict_filter == 'errors' %}selected{% endif %}>Errors &amp; missing</option>
+            <option value="matches" {% if view.verdict_filter == 'matches' %}selected{% endif %}>Matches only</option>
+          </select>
+        </label>
+
+        <div class="filter-actions">
+          <button type="submit" class="btn-secondary">Apply</button>
+          {% if view.verdict_filter != 'all' %}
+            <a
+              href="/dashboard/matrix?run_id={{ run.run_id | urlencode }}"
+              hx-get="/dashboard/partials/matrix?run_id={{ run.run_id | urlencode }}"
+              hx-target="#matrix-panel"
+              hx-swap="outerHTML"
+              class="text-link"
+            >
+              Reset filter
+            </a>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="48-cell expected versus observed access matrix">
+      <div class="card-header">
+        <h3>Interactive Access Control Matrix (6 Requesters × 8 Operations)</h3>
+        <span class="muted">Click any cell for sanitized evidence</span>
+      </div>
+      <div class="table-scroll">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th scope="col">Requester</th>
+              {% for op in view.operations %}
+                <th scope="col">
+                  <div class="op-id">{{ op.id }}</div>
+                  <div class="op-method">{{ op.method }}</div>
+                </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in view.rows %}
+              <tr>
+                <th scope="row" class="matrix-row-header">
+                  <div class="requester-name">{{ row.identity }}</div>
+                  <div class="requester-meta">
+                    {% if row.is_anonymous %}
+                      Unauthenticated
+                    {% else %}
+                      Authenticated
+                    {% endif %}
+                  </div>
+                </th>
+                {% for cell in row.cells %}
+                  <td>
+                    <a
+                      href="/dashboard/matrix?run_id={{ run.run_id | urlencode }}&verdict={{ view.verdict_filter }}&identity={{ cell.identity }}&operation_id={{ cell.operation_id }}"
+                      hx-get="/dashboard/partials/matrix/cell?run_id={{ run.run_id | urlencode }}&identity={{ cell.identity }}&operation_id={{ cell.operation_id }}"
+                      hx-target="#case-detail-panel"
+                      hx-swap="outerHTML"
+                      class="matrix-cell {{ cell.css_class }} {% if not cell.highlighted %}is-dimmed{% endif %} {% if view.selected_cell and view.selected_cell.identity == cell.identity and view.selected_cell.operation_id == cell.operation_id %}is-selected{% endif %}"
+                      title="{{ cell.identity }} on {{ cell.operation_id }}: {{ cell.short_label }}"
+                    >
+                      <span class="cell-label">{{ cell.short_label }}</span>
+                      {% if cell.expected %}
+                        <span class="cell-exp">exp: {{ cell.expected }}</span>
+                      {% else %}
+                        <span class="cell-exp">unrecorded</span>
+                      {% endif %}
+                    </a>
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="matrix-legend">
+        <span class="legend-chip cell-allow">ALLOW · 200</span>
+        <span class="legend-chip cell-deny">DENY · 403 (Auth)</span>
+        <span class="legend-chip cell-anon">ANON · 401</span>
+        <span class="legend-chip cell-unexpected-allow">LEAK (Unexpected Allow)</span>
+        <span class="legend-chip cell-unexpected-deny">BLOCKED (Unexpected Deny)</span>
+        <span class="legend-chip cell-error">AUTH / INFRA / BAD RESP Error</span>
+        <span class="legend-chip cell-missing">NOT RUN / MISSING</span>
+      </div>
+    </section>
+
+    {% set detail_state = "populated" if view.selected_cell else "idle" %}
+    {% set selected_run = run %}
+    {% set cell = view.selected_cell %}
+    {% include "partials/case_detail.html" %}
+
+    {% if run.issues %}
+      <section class="card" aria-label="Audit run session issues">
+        <div class="card-header">
+          <h3>Recorded Session &amp; Cleanup Issues</h3>
+          <span class="pill pill-warn">{{ run.issues | length }} issue(s)</span>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Identity</th>
+                <th>Issue Type</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for issue in run.issues %}
+                <tr>
+                  <td><code>{{ issue.identity }}</code></td>
+                  <td><span class="pill pill-warn">{{ issue.kind }}</span></td>
+                  <td class="muted">
+                    {% if issue.kind == "session_failed" %}
+                      OIDC login failed or terminated before all eight operations executed.
+                    {% else %}
+                      Measured responses were preserved, but Keycloak session logout failed.
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="card" aria-label="Historical audit runs">
+      <div class="card-header">
+        <h3>Audit Run History</h3>
+        <span class="muted">{{ view.available_runs | length }} stored run(s) · trigger new runs locally with <code>make audit</code></span>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Started (UTC)</th>
+              <th>Run ID</th>
+              <th>Policy</th>
+              <th>Cases</th>
+              <th>Status</th>
+              <th>Result</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in view.available_runs %}
+              <tr class="{% if item.run_id == run.run_id %}row-selected{% endif %}">
+                <td>{{ item.started_at.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+                <td><code>{{ item.run_id }}</code></td>
+                <td><code>{{ item.policy_version }}</code></td>
+                <td>{{ item.recorded_case_count }} / {{ item.expected_case_count }}</td>
+                <td>
+                  <span class="pill {% if item.status == 'completed' %}pill-pass{% elif item.status in ['in_progress', 'incomplete'] %}pill-warn{% else %}pill-error{% endif %}">
+                    {{ item.status }}
+                  </span>
+                </td>
+                <td>
+                  <span class="pill {% if item.passed %}pill-pass{% else %}pill-error{% endif %}">
+                    {% if item.passed %}PASS{% else %}FAIL{% endif %}
+                  </span>
+                </td>
+                <td>
+                  <a
+                    href="/dashboard/matrix?run_id={{ item.run_id | urlencode }}"
+                    hx-get="/dashboard/partials/matrix?run_id={{ item.run_id | urlencode }}"
+                    hx-target="#matrix-panel"
+                    hx-swap="outerHTML"
+                    class="text-link"
+                  >
+                    {% if item.run_id == run.run_id %}Viewing{% else %}Inspect →{% endif %}
+                  </a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+</div>
